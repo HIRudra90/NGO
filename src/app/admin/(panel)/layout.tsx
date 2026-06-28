@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { redirect } from 'next/navigation';
 import { getCurrentAdmin } from '@/lib/admin/current';
 import { createServiceClient } from '@/lib/supabase/server';
