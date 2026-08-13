@@ -7,7 +7,7 @@ import { motion } from 'framer-motion';
 import {
   Leaf, LayoutDashboard, PlusCircle, History, User,
   Map, Package, Users, BarChart3, ShieldCheck, Flag,
-  Bell, LogOut, ChevronRight, Settings, Menu, X
+  Bell, LogOut, ChevronRight, Settings, Menu, X, Trophy, DollarSign
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import toast from 'react-hot-toast';
@@ -33,6 +33,8 @@ const navItems: Record<Role, { href: string; label: string; icon: React.ElementT
   ],
   admin: [
     { href: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { href: '/admin/financial-support', label: 'Financial Support', icon: DollarSign },
+    { href: '/admin/rankings', label: 'Rankings', icon: Trophy },
     { href: '/admin/users', label: 'Users', icon: Users },
     { href: '/admin/donations', label: 'Donations', icon: Package },
     { href: '/admin/ngos', label: 'NGO Verification', icon: ShieldCheck },

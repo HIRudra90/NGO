@@ -222,26 +222,25 @@ export default function NGOPickupsPage() {
 
   async function submitReview(pickup: Pickup, field: 'food_rating', stars: number) {
     setSubmittingReview(true);
-    const { error } = await supabase.from('pickups').update({ [field]: stars }).eq('id', pickup.id);
+    try {
+      const { submitPickupDonorRating } = await import('@/lib/ratings');
+      await submitPickupDonorRating(supabase, pickup.id, stars);
 
-    if (error) {
-      toast.error('Failed to submit review: ' + error.message);
-      setSubmittingReview(false);
-      return;
+      const donationId = pickup.donations?.id;
+      if (donationId) {
+        await notifyDonorForDonation(
+          supabase, donationId, 'donor_review_received',
+          'An NGO rated your food!',
+          `${ngoName} gave you ${stars}/5 stars for food quality — this is now your donor rating.`,
+          { donation_id: donationId }
+        );
+      }
+
+      toast.success(`Thanks! Review submitted (${stars}/5 stars)`);
+      await fetchData();
+    } catch (err: any) {
+      toast.error('Failed to submit review: ' + (err?.message || 'Unknown error'));
     }
-
-    const donationId = pickup.donations?.id;
-    if (donationId) {
-      await notifyDonorForDonation(
-        supabase, donationId, 'donor_review_received',
-        'An NGO rated your food!',
-        `${ngoName} gave you ${stars}/5 stars for food quality — this is now your donor rating.`,
-        { donation_id: donationId }
-      );
-    }
-
-    toast.success(`Thanks! Review submitted (${stars}/5 stars)`);
-    await fetchData();
     setSubmittingReview(false);
   }
 

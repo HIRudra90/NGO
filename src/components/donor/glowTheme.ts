@@ -10,6 +10,7 @@ export const GLOW_COLORS = {
   blue: '#3b82f6',
   green: '#4ade80',
   amber: '#f59e0b',
+  gold: '#f59e0b',
   purple: '#8b5cf6',
   red: '#ef4444',
   cyan: '#06b6d4',

@@ -33,7 +33,7 @@ export default async function NGODashboard() {
     .order('created_at', { ascending: false })
     .limit(30);
 
-  // Active pickups for this NGO (include donation_id explicitly for status updates)
+  // Active pickups for this NGO
   const { data: activePickups } = await supabase
     .from('pickups')
     .select(`
@@ -52,7 +52,7 @@ export default async function NGODashboard() {
     .eq('ngo_id', ngo?.id || '')
     .eq('status', 'delivered');
 
-  // Recently completed pickups (itemized, for the "Completed" stat popup)
+  // Recently completed pickups
   const { data: recentCompleted } = await supabase
     .from('pickups')
     .select(`
@@ -70,6 +70,71 @@ export default async function NGODashboard() {
     .from('volunteers')
     .select('*')
     .eq('ngo_id', ngo?.id || '');
+
+  // --- NGO Ranking computation ---
+  const { data: allNgosRaw } = await supabase
+    .from('ngos')
+    .select('id, org_name');
+
+  const { data: allDeliveredPickupsRaw } = await supabase
+    .from('pickups')
+    .select('id, ngo_id, volunteer_rating, rating, status')
+    .eq('status', 'delivered');
+
+  const ngoStatsMap: Record<string, { id: string; name: string; completedCount: number; ratings: number[] }> = {};
+
+  allNgosRaw?.forEach(n => {
+    ngoStatsMap[n.id] = {
+      id: n.id,
+      name: n.org_name || 'Anonymous NGO',
+      completedCount: 0,
+      ratings: [],
+    };
+  });
+
+  allDeliveredPickupsRaw?.forEach(p => {
+    if (ngoStatsMap[p.ngo_id]) {
+      ngoStatsMap[p.ngo_id].completedCount += 1;
+      const r = p.volunteer_rating ?? p.rating;
+      if (r) ngoStatsMap[p.ngo_id].ratings.push(r);
+    }
+  });
+
+  const rankedNgos = Object.values(ngoStatsMap)
+    .map(n => {
+      const avg = n.ratings.length > 0
+        ? n.ratings.reduce((a, b) => a + b, 0) / n.ratings.length
+        : 5.0;
+      return {
+        id: n.id,
+        name: n.name,
+        metric: n.completedCount,
+        metricLabel: 'pickups done',
+        avgRating: Math.min(5, Math.max(1, avg)),
+      };
+    })
+    .sort((a, b) => b.metric - a.metric || b.avgRating - a.avgRating);
+
+  const myIndex = rankedNgos.findIndex(n => n.id === ngo.id);
+  const myRank = myIndex >= 0 ? myIndex + 1 : rankedNgos.length + 1;
+  const myAvgRating = myIndex >= 0 ? rankedNgos[myIndex].avgRating : 5.0;
+
+  const rankData = {
+    myRank,
+    myAvgRating,
+    allNgos: rankedNgos,
+    myId: ngo.id,
+  };
+
+  const completedWithRatings = recentCompleted?.map(p => ({
+    id: p.id,
+    food_name: p.donations?.food_name || 'Donation',
+    category: p.donations?.category || 'other',
+    quantity_kg: p.donations?.quantity_kg || 0,
+    delivered_at: p.delivered_at,
+    volunteer_name: p.volunteers?.name || 'Unassigned',
+    volunteer_rating: p.volunteer_rating ?? p.rating ?? null,
+  })) || [];
 
   const stats = {
     nearbyAvailable: nearbyDonations?.length || 0,
@@ -107,6 +172,8 @@ export default async function NGODashboard() {
         activePickups={activePickups || []}
         recentCompleted={recentCompleted || []}
         volunteers={volunteers || []}
+        rankData={rankData}
+        completedWithRatings={completedWithRatings}
       />
 
       <NGODashboardClient

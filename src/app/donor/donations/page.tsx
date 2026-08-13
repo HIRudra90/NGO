@@ -36,8 +36,8 @@ export default async function DonationsPage({ searchParams }: { searchParams: { 
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/auth/login');
 
-  const { data: donor } = await supabase
-    .from('donors').select('id').eq('user_id', user.id).order('created_at', { ascending: true }).limit(1).maybeSingle();
+  const { getOrCreateDonor } = await import('@/lib/donor');
+  const donor = await getOrCreateDonor(supabase, user);
 
   const { data: allDonations } = await supabase
     .from('donations')

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Image from 'next/image';
 import {
   Package, Truck, CheckCircle2, Users, MapPin, Clock, User, Phone,
-  Calendar, Star, FileText, Building2,
+  Calendar, Star, FileText, Building2, Trophy
 } from 'lucide-react';
 import { format, formatDistanceToNow } from 'date-fns';
 import GlowStatCard from '@/components/ngo/GlowStatCard';
@@ -13,6 +13,7 @@ import GlowBadge from '@/components/ngo/GlowBadge';
 import { GLOW_COLORS } from '@/components/ngo/glowTheme';
 import FoodIcon from '@/components/shared/FoodIcon';
 import VolunteerProfileModal from '@/components/ngo/VolunteerProfileModal';
+import RankChart, { Stars, RankEntry } from '@/components/shared/RankChart';
 
 const STEP_LABELS: Record<string, string> = {
   assigned: 'Assigned', en_route: 'En Route', arrived: 'Arrived',
@@ -24,7 +25,7 @@ const STATUS_HEX: Record<string, string> = {
   delivered: '#22c55e',
 };
 
-type CardKey = 'nearby' | 'active' | 'completed' | 'volunteers';
+type CardKey = 'nearby' | 'rank' | 'completed' | 'volunteers';
 type DetailKind = 'nearby' | 'active' | 'completed';
 
 interface Props {
@@ -33,6 +34,21 @@ interface Props {
   activePickups: any[];
   recentCompleted: any[];
   volunteers: any[];
+  rankData?: {
+    myRank: number;
+    myAvgRating: number;
+    allNgos: RankEntry[];
+    myId: string;
+  };
+  completedWithRatings?: Array<{
+    id: string;
+    food_name: string;
+    category: string;
+    quantity_kg: number;
+    delivered_at: string;
+    volunteer_name: string;
+    volunteer_rating: number | null;
+  }>;
 }
 
 function ListRow({ left, title, subtitle, right, onClick }: { left?: React.ReactNode; title: string; subtitle: string; right: React.ReactNode; onClick?: () => void }) {
@@ -62,16 +78,6 @@ function DetailRow({ icon, label, value }: { icon: React.ReactNode; label: strin
       <span className="text-gray-500 mt-0.5 shrink-0">{icon}</span>
       <span className="text-gray-400 shrink-0">{label}:</span>
       <span className="font-medium">{value}</span>
-    </div>
-  );
-}
-
-function Stars({ rating }: { rating: number }) {
-  return (
-    <div className="flex items-center gap-0.5">
-      {[1, 2, 3, 4, 5].map(n => (
-        <Star key={n} className={`w-3.5 h-3.5 ${n <= rating ? 'fill-amber-400 text-amber-400' : 'text-gray-600'}`} />
-      ))}
     </div>
   );
 }
@@ -180,20 +186,20 @@ function DonationDetail({ kind, item }: { kind: DetailKind; item: any }) {
   );
 }
 
-export default function NGODashboardStats({ stats, nearbyDonations, activePickups, recentCompleted, volunteers }: Props) {
+export default function NGODashboardStats({ stats, nearbyDonations, activePickups, recentCompleted, volunteers, rankData, completedWithRatings }: Props) {
   const [expanded, setExpanded] = useState<CardKey | null>(null);
   const [profileVolunteerId, setProfileVolunteerId] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ kind: DetailKind; item: any } | null>(null);
 
   const titles: Record<CardKey, string> = {
     nearby: 'Available Nearby',
-    active: 'Active Pickups',
+    rank: 'NGO Rankings',
     completed: 'Completed Pickups',
     volunteers: 'Volunteers',
   };
   const icons: Record<CardKey, React.ReactNode> = {
     nearby: <Package className="w-5 h-5 text-green-400" />,
-    active: <Truck className="w-5 h-5 text-amber-400" />,
+    rank: <Trophy className="w-5 h-5 text-amber-400" />,
     completed: <CheckCircle2 className="w-5 h-5 text-blue-400" />,
     volunteers: <Users className="w-5 h-5 text-purple-400" />,
   };
@@ -204,7 +210,7 @@ export default function NGODashboardStats({ stats, nearbyDonations, activePickup
     <>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         <GlowStatCard title="Available Nearby" value={stats.nearbyAvailable} icon={Package} color={GLOW_COLORS.green} onClick={() => setExpanded('nearby')} active={expanded === 'nearby'} />
-        <GlowStatCard title="Active Pickups" value={stats.activePickups} icon={Truck} color={GLOW_COLORS.amber} onClick={() => setExpanded('active')} active={expanded === 'active'} />
+        <GlowStatCard title="Your Rank" value={rankData ? `#${rankData.myRank}` : '--'} icon={Trophy} color="#f59e0b" onClick={() => setExpanded('rank')} active={expanded === 'rank'} />
         <GlowStatCard title="Completed" value={stats.completed} icon={CheckCircle2} color={GLOW_COLORS.blue} onClick={() => setExpanded('completed')} active={expanded === 'completed'} />
         <GlowStatCard
           title="Volunteers"
@@ -257,35 +263,62 @@ export default function NGODashboardStats({ stats, nearbyDonations, activePickup
           </>
         )}
 
-        {expanded === 'active' && (
+        {expanded === 'rank' && (
           <>
-            <div className="bg-amber-500/10 rounded-xl p-4 mb-5">
-              <p className="text-2xl font-bold text-amber-400">{activePickups.length}</p>
-              <p className="text-xs text-amber-300/70 mt-0.5">Pickups In Progress</p>
-            </div>
-
-            {activePickups.length > 0 ? (
+            {rankData ? (
               <>
-                <SectionLabel>In Progress</SectionLabel>
-                <div className="space-y-1.5">
-                  {activePickups.map(p => (
-                    <ListRow
-                      key={p.id}
-                      onClick={() => setDetail({ kind: 'active', item: p })}
-                      left={<FoodIcon category={p.donations?.category || 'other'} photoUrl={p.donations?.photo_urls?.[0]} size={36} />}
-                      title={p.donations?.food_name || 'Donation'}
-                      subtitle={
-                        p.volunteers
-                          ? `${p.volunteers.name} · ${p.donations?.pickup_address || 'No address'}`
-                          : `No volunteer assigned · ${p.donations?.pickup_address || 'No address'}`
-                      }
-                      right={<GlowBadge color={STATUS_HEX[p.status] ?? '#9ca3af'}>{STEP_LABELS[p.status] ?? p.status}</GlowBadge>}
-                    />
-                  ))}
+                {/* My rank header */}
+                <div className="rounded-xl p-4 mb-4" style={{ background: 'rgba(245,158,11,0.12)' }}>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-3xl font-bold text-amber-400">#{rankData.myRank}</p>
+                      <p className="text-xs text-amber-300/70 mt-0.5">Your Rank</p>
+                    </div>
+                    <div className="text-right">
+                      <Stars rating={rankData.myAvgRating} size={16} />
+                      <p className="text-xs text-amber-300/70 mt-1">Volunteer Average Rating</p>
+                    </div>
+                  </div>
                 </div>
+
+                {/* Leaderboard */}
+                <SectionLabel>NGO Leaderboard</SectionLabel>
+                <RankChart
+                  entries={rankData.allNgos}
+                  highlightId={rankData.myId}
+                  type="ngo"
+                  theme="dark"
+                />
+
+                {/* Individual completed donation ratings */}
+                {completedWithRatings && completedWithRatings.length > 0 && (
+                  <div className="mt-5">
+                    <SectionLabel>Completed Pickups & Volunteer Ratings</SectionLabel>
+                    <div className="space-y-1.5">
+                      {completedWithRatings.map(p => (
+                        <ListRow
+                          key={p.id}
+                          left={<FoodIcon category={p.category} size={36} />}
+                          title={p.food_name}
+                          subtitle={`Volunteer: ${p.volunteer_name} · ${p.delivered_at ? format(new Date(p.delivered_at), 'dd MMM yyyy') : 'Delivered'}`}
+                          right={
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-semibold whitespace-nowrap">{p.quantity_kg} kg</span>
+                              {p.volunteer_rating != null ? (
+                                <Stars rating={p.volunteer_rating} size={12} />
+                              ) : (
+                                <span className="text-xs text-gray-500">No rating</span>
+                              )}
+                            </div>
+                          }
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
               </>
             ) : (
-              <p className="text-sm text-gray-400">No active pickups right now.</p>
+              <p className="text-sm text-gray-400">NGO ranking data is not available yet.</p>
             )}
           </>
         )}

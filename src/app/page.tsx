@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Leaf, MapPin, Bell, BarChart3, ArrowRight, Heart, Truck, ShieldCheck } from 'lucide-react';
 import GoldWaves from '@/components/auth/GoldWaves';
+import HomeLeaderboards from '@/components/home/HomeLeaderboards';
 
 const features = [
   { icon: MapPin, title: 'Real-Time Map', desc: 'See available donations on a live map. Find nearby food instantly.' },
@@ -96,6 +97,9 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* Leaderboards */}
+      <HomeLeaderboards />
+
       {/* Features */}
       <section className="py-24 px-6">
         <div className="max-w-6xl mx-auto">
@@ -142,6 +146,9 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+
+      {/* Leaderboard section */}
+      <HomeLeaderboards />
 
       {/* CTA — shiny gold card */}
       <section className="py-24 px-6">

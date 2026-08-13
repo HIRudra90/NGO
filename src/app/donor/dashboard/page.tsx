@@ -16,8 +16,8 @@ export default async function DonorDashboard() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/auth/login');
 
-  const { data: donor } = await supabase
-    .from('donors').select('*').eq('user_id', user.id).order('created_at', { ascending: true }).limit(1).maybeSingle();
+  const { getOrCreateDonor } = await import('@/lib/donor');
+  const donor = await getOrCreateDonor(supabase, user);
 
   const { data: donations } = await supabase
     .from('donations')
@@ -32,6 +32,87 @@ export default async function DonorDashboard() {
     .select('id, org_name, address, lat, lng, coverage_radius, capacity_kg, is_verified')
     .not('lat', 'is', null)
     .not('lng', 'is', null);
+
+  // --- Compute Donor Rankings ---
+  const { data: allDonorsRaw } = await supabase
+    .from('donors')
+    .select('id, org_name, rating');
+
+  const { data: allDonationsRaw } = await supabase
+    .from('donations')
+    .select('id, donor_id, quantity_kg, quantity_pax, status');
+
+  const { data: allPickupsRaw } = await supabase
+    .from('pickups')
+    .select('id, donation_id, donor_rating, rating, status');
+
+  // Map donation rating by donation_id
+  const donorRatingByDonation: Record<string, number> = {};
+  allPickupsRaw?.forEach(p => {
+    const r = p.donor_rating ?? p.rating;
+    if (r) donorRatingByDonation[p.donation_id] = r;
+  });
+
+  const donorStatsMap: Record<string, { id: string; name: string; peopleFed: number; ratings: number[] }> = {};
+
+  allDonorsRaw?.forEach(d => {
+    donorStatsMap[d.id] = {
+      id: d.id,
+      name: d.org_name || 'Anonymous Donor',
+      peopleFed: 0,
+      ratings: d.rating ? [d.rating] : [],
+    };
+  });
+
+  allDonationsRaw?.forEach(d => {
+    if (!donorStatsMap[d.donor_id]) return;
+    if (d.status === 'completed' || d.status === 'in_transit' || d.status === 'accepted') {
+      const pax = d.quantity_pax || Math.round((d.quantity_kg || 0) * 2.5);
+      donorStatsMap[d.donor_id].peopleFed += pax;
+    }
+    if (donorRatingByDonation[d.id]) {
+      donorStatsMap[d.donor_id].ratings.push(donorRatingByDonation[d.id]);
+    }
+  });
+
+  const rankedDonors = Object.values(donorStatsMap)
+    .map(d => {
+      const avg = d.ratings.length > 0
+        ? d.ratings.reduce((a, b) => a + b, 0) / d.ratings.length
+        : 5.0;
+      return {
+        id: d.id,
+        name: d.name,
+        metric: d.peopleFed,
+        metricLabel: 'people fed',
+        avgRating: Math.min(5, Math.max(1, avg)),
+      };
+    })
+    .sort((a, b) => b.metric - a.metric || b.avgRating - a.avgRating);
+
+  const myIndex = rankedDonors.findIndex(d => d.id === donor?.id);
+  const myRank = myIndex >= 0 ? myIndex + 1 : rankedDonors.length + 1;
+  const myAvgRating = myIndex >= 0 ? rankedDonors[myIndex].avgRating : 5.0;
+
+  const rankData = {
+    myRank,
+    myAvgRating,
+    allDonors: rankedDonors,
+    myId: donor?.id || '',
+  };
+
+  // Completed donations with ratings for current donor
+  const completedWithRatings = donations
+    ?.filter(d => d.status === 'completed')
+    .map(d => ({
+      id: d.id,
+      food_name: d.food_name,
+      category: d.category,
+      quantity_kg: d.quantity_kg,
+      created_at: d.created_at,
+      photo_urls: d.photo_urls,
+      donor_rating: donorRatingByDonation[d.id] ?? null,
+    })) || [];
 
   const urgentCount = donations?.filter(d => d.is_urgent && d.status === 'available').length || 0;
 
@@ -52,7 +133,11 @@ export default async function DonorDashboard() {
       </div>
 
       {/* Stats */}
-      <DonorDashboardStats donations={donations || []} />
+      <DonorDashboardStats
+        donations={donations || []}
+        rankData={rankData}
+        completedWithRatings={completedWithRatings}
+      />
 
       {/* Urgent Alert */}
       {urgentCount > 0 && (

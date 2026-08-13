@@ -122,16 +122,14 @@ export default function NGODashboardClient({
   async function submitFoodRating(pickup: any, stars: number) {
     setSubmittingRating(pickup.id);
     const supabase = createClient();
-    const { error } = await supabase.from('pickups').update({ food_rating: stars }).eq('id', pickup.id);
-
-    if (error) {
-      toast.error('Failed to submit rating: ' + error.message);
-      setSubmittingRating(null);
-      return;
+    try {
+      const { submitPickupDonorRating } = await import('@/lib/ratings');
+      await submitPickupDonorRating(supabase, pickup.id, stars);
+      toast.success(`Thanks! Rated ${stars}/5 — this also counts as the donor's rating.`);
+      setPendingRatings(prev => prev.filter(p => p.id !== pickup.id));
+    } catch (err: any) {
+      toast.error('Failed to submit rating: ' + (err?.message || 'Unknown error'));
     }
-
-    toast.success(`Thanks! Rated ${stars}/5 — this also counts as the donor's rating.`);
-    setPendingRatings(prev => prev.filter(p => p.id !== pickup.id));
     setSubmittingRating(null);
   }
 

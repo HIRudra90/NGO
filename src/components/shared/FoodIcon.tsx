@@ -3,6 +3,9 @@ import { useState } from 'react';
 import Image from 'next/image';
 
 const CATEGORY_EMOJI: Record<string, string> = {
+  food: '🍱', cloth: '👕', blanket: '🧣',
+  medicine: '💊', tree: '🌳', financial_support: '💰',
+  // Legacy categories (backward compat)
   cooked: '🍱', raw: '🥩', bakery: '🍞',
   vegetables: '🥦', fruits: '🍊', dairy: '🥛',
   canned: '🥫', mixed: '🍽️', other: '📦',

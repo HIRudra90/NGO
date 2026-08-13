@@ -98,10 +98,9 @@ export default function DonationDetailPage() {
 
   async function submitVolunteerRating(pickupId: string, stars: number) {
     setSubmittingVolunteerRating(true);
-    const { error } = await supabase.from('pickups').update({ volunteer_rating: stars }).eq('id', pickupId);
-    if (error) {
-      toast.error('Failed to submit rating: ' + error.message);
-    } else {
+    try {
+      const { submitPickupVolunteerRating } = await import('@/lib/ratings');
+      await submitPickupVolunteerRating(supabase, pickupId, stars);
       toast.success(`✅ Thanks! You rated the volunteer ${stars}/5 stars`);
       const pickup = donation?.pickups.find(p => p.id === pickupId);
       if (pickup?.ngos?.user_id) {
@@ -113,6 +112,8 @@ export default function DonationDetailPage() {
         );
       }
       await fetchDonation();
+    } catch (err: any) {
+      toast.error('Failed to submit rating: ' + (err?.message || 'Unknown error'));
     }
     setSubmittingVolunteerRating(false);
   }
